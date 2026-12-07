@@ -11,6 +11,7 @@
 #ifdef WEATHER_DEMO_MODE
   #include "weather_demo.h"
 #else
+  #include "astro_calc.h"
   #include "gas_client.h"
   #include "tide_client.h"
   #include "weather_client.h"
@@ -293,6 +294,16 @@ void setup() {
         syncNtpTime();
     }
     nowEpoch = time(nullptr);
+
+    // Compute sunrise/sunset/moonrise/moonset/phase offline from local time
+    if (nowEpoch >= MIN_VALID_EPOCH) {
+        if (AstroCalc::compute(nowEpoch, WARRENTON_LAT, WARRENTON_LON, g_state.astro)) {
+            Serial.printf("[astro] Moon: %s (%.0f%%, phase=%.3f)\n",
+                          g_state.astro.moonPhaseName,
+                          g_state.astro.moonIllumFrac * 100.0f,
+                          g_state.astro.moonPhaseFrac);
+        }
+    }
 
     // If cold boot happened during overnight quiet hours and it wasn't KEY0, wait —
     // on cold boot we still want to show the dashboard once so the screen isn't blank!

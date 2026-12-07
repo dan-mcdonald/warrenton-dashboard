@@ -152,11 +152,25 @@ void drawWeatherPanel(EPaper& epd, const DashboardState& state, const RenderStat
     epd.setFreeFont(&FreeSansBold9pt7b);
     epd.setTextDatum(TL_DATUM);
     epd.setTextColor(TFT_BLUE, TFT_WHITE);
-    epd.drawString("WEATHER", 16, 54);
+    epd.drawString("WEATHER", 16, 51);
 
     const WeatherData& w = state.weather;
+    const AstroData& astro = state.astro;
+
+    if (astro.valid && astro.moonPhaseName[0] != '\0') {
+        char phaseBuf[32];
+        int illumPct = (int)roundf(astro.moonIllumFrac * 100.0f);
+        snprintf(phaseBuf, sizeof(phaseBuf), "%s %d%%", astro.moonPhaseName, illumPct);
+        epd.setFreeFont(nullptr);
+        epd.setTextFont(2);
+        epd.setTextDatum(TR_DATUM);
+        epd.setTextColor(TFT_BLUE, TFT_WHITE);
+        epd.drawString(phaseBuf, DIVIDER_X - 12, 51);
+    }
+
     if (!w.valid) {
         epd.setFreeFont(&FreeSans9pt7b);
+        epd.setTextDatum(TL_DATUM);
         epd.setTextColor(TFT_RED, TFT_WHITE);
         epd.drawString("Weather unavailable", 16, 120);
         epd.setFreeFont(nullptr);
@@ -169,26 +183,28 @@ void drawWeatherPanel(EPaper& epd, const DashboardState& state, const RenderStat
     if (!status.weatherFresh) {
         epd.setFreeFont(nullptr);
         epd.setTextFont(2);
+        epd.setTextDatum(TL_DATUM);
         epd.setTextColor(TFT_RED, TFT_WHITE);
-        epd.drawString("(cached)", 118, 54);
+        epd.drawString("(cached)", 114, 51);
     }
 
-    // Large 6-color weather illustration extending down to the tide divider
-    WeatherArt::drawWeatherIcon(epd, 16, 80, 176, w.icon);
+    // Large 6-color weather illustration with moon phase overlaid
+    float phaseFrac = astro.valid ? astro.moonPhaseFrac : 0.25f;
+    WeatherArt::drawWeatherIcon(epd, 16, 78, 176, w.icon, phaseFrac, astro.valid);
 
-    // Right column for all weather metrics
+    // Right column for weather metrics + sun/moon rise/set
     const int colX = 206;
     const int maxColW = DIVIDER_X - colX - 12;
 
     // Big temperature
     char tempBuf[16];
     snprintf(tempBuf, sizeof(tempBuf), "%.0f", w.tempF);
-    drawDegreeText(epd, colX, 74, tempBuf, &FreeSansBold24pt7b, TFT_BLACK, true);
+    drawDegreeText(epd, colX, 68, tempBuf, &FreeSansBold24pt7b, TFT_BLACK, true);
 
     // Feels like
     char feelsBuf[24];
     snprintf(feelsBuf, sizeof(feelsBuf), "Feels %.0f", w.feelsLikeF);
-    drawDegreeText(epd, colX, 124, feelsBuf, &FreeSans9pt7b, TFT_BLACK, true);
+    drawDegreeText(epd, colX, 110, feelsBuf, &FreeSans9pt7b, TFT_BLACK, true);
 
     // Condition description (auto-fit width to stay clear of vertical divider)
     char descBuf[36];
@@ -199,20 +215,20 @@ void drawWeatherPanel(EPaper& epd, const DashboardState& state, const RenderStat
     }
     epd.setTextDatum(TL_DATUM);
     epd.setTextColor(TFT_BLUE, TFT_WHITE);
-    epd.drawString(descBuf, colX, 150);
+    epd.drawString(descBuf, colX, 131);
 
     // High / Low
     char hiBuf[16], loBuf[16];
     snprintf(hiBuf, sizeof(hiBuf), "Hi %.0f", w.highF);
     snprintf(loBuf, sizeof(loBuf), "Lo %.0f", w.lowF);
-    drawDegreeText(epd, colX, 176, hiBuf, &FreeSans9pt7b, TFT_RED, false);
+    drawDegreeText(epd, colX, 152, hiBuf, &FreeSans9pt7b, TFT_RED, false);
     int hiW = epd.textWidth(hiBuf) + 12;
     epd.setTextColor(TFT_BLACK, TFT_WHITE);
-    epd.drawString("/", colX + hiW, 176);
-    drawDegreeText(epd, colX + hiW + 14, 176, loBuf, &FreeSans9pt7b, TFT_BLUE, false);
+    epd.drawString("/", colX + hiW, 152);
+    drawDegreeText(epd, colX + hiW + 14, 152, loBuf, &FreeSans9pt7b, TFT_BLUE, false);
 
-    // Subtle right-column separator before wind/humidity/precip
-    epd.drawLine(colX, 201, DIVIDER_X - 14, 201, TFT_BLACK);
+    // Wind / RH / Precip section
+    epd.drawLine(colX, 173, DIVIDER_X - 14, 173, TFT_BLACK);
 
     char windBuf[40];
     if (w.gustMph > w.windMph + 3.0f) {
@@ -223,12 +239,71 @@ void drawWeatherPanel(EPaper& epd, const DashboardState& state, const RenderStat
     epd.setFreeFont(&FreeSans9pt7b);
     epd.setTextDatum(TL_DATUM);
     epd.setTextColor(TFT_BLACK, TFT_WHITE);
-    epd.drawString(windBuf, colX, 210);
+    epd.drawString(windBuf, colX, 178);
 
     char rhBuf[40];
     snprintf(rhBuf, sizeof(rhBuf), "RH: %d%%   Precip: %d%%", (int)w.humidityPct, (int)w.precipChancePct);
     epd.setTextColor(TFT_BLUE, TFT_WHITE);
-    epd.drawString(rhBuf, colX, 234);
+    epd.drawString(rhBuf, colX, 199);
+
+    // Sunrise/Sunset & Moonrise/Moonset section
+    epd.drawLine(colX, 220, DIVIDER_X - 14, 220, TFT_BLACK);
+
+    auto drawArrow = [&](int ax, int ay, bool up, uint16_t col) {
+        if (up) {
+            epd.fillTriangle(ax, ay + 7, ax + 4, ay + 1, ax + 8, ay + 7, col);
+        } else {
+            epd.fillTriangle(ax, ay + 1, ax + 4, ay + 7, ax + 8, ay + 1, col);
+        }
+    };
+
+    char srBuf[12] = "--", ssBuf[12] = "--";
+    char mrBuf[12] = "--", msBuf[12] = "--";
+    if (astro.valid) {
+        if (astro.hasSunrise)  formatTime12((time_t)astro.sunriseEpoch,  srBuf, sizeof(srBuf), true);
+        if (astro.hasSunset)   formatTime12((time_t)astro.sunsetEpoch,   ssBuf, sizeof(ssBuf), true);
+        if (astro.hasMoonrise) formatTime12((time_t)astro.moonriseEpoch, mrBuf, sizeof(mrBuf), true);
+        if (astro.hasMoonset)  formatTime12((time_t)astro.moonsetEpoch,  msBuf, sizeof(msBuf), true);
+    }
+
+    epd.setFreeFont(nullptr);
+    epd.setTextFont(2);
+    epd.setTextDatum(TL_DATUM);
+
+    // Row 1: Sun rise / set
+    const int sunY = 224;
+    epd.fillCircle(colX + 6, sunY + 7, 5, TFT_YELLOW);
+    epd.drawCircle(colX + 6, sunY + 7, 5, TFT_RED);
+    epd.setTextColor(TFT_BLACK, TFT_WHITE);
+    epd.drawString("Sun", colX + 16, sunY);
+    drawArrow(colX + 58, sunY + 3, true, TFT_RED);
+    epd.drawString(srBuf, colX + 69, sunY);
+    drawArrow(colX + 140, sunY + 3, false, TFT_BLUE);
+    epd.drawString(ssBuf, colX + 151, sunY);
+
+    // Row 2: Moon rise / set (with "+1 day" tag when an event rolls past midnight)
+    const int moonY = 244;
+    WeatherArt::drawMoonPhaseDisc(epd, colX + 6, moonY + 7, 5, phaseFrac, TFT_BLUE, TFT_BLACK);
+    epd.setTextColor(TFT_BLACK, TFT_WHITE);
+    epd.drawString("Moon", colX + 16, moonY);
+    drawArrow(colX + 58, moonY + 3, true, TFT_GREEN);
+    epd.drawString(mrBuf, colX + 69, moonY);
+    int riseEndX = colX + 69 + epd.textWidth(mrBuf);
+    if (astro.valid && astro.moonriseNextDay) {
+        epd.setTextColor(TFT_RED, TFT_WHITE);
+        epd.drawString(" +1 day", riseEndX, moonY);
+        riseEndX += epd.textWidth(" +1 day");
+    }
+
+    int setArrowX = max(colX + 140, riseEndX + 6);
+    drawArrow(setArrowX, moonY + 3, false, TFT_BLUE);
+    epd.setTextColor(TFT_BLACK, TFT_WHITE);
+    epd.drawString(msBuf, setArrowX + 11, moonY);
+    if (astro.valid && astro.moonsetNextDay) {
+        int setEndX = setArrowX + 11 + epd.textWidth(msBuf);
+        epd.setTextColor(TFT_RED, TFT_WHITE);
+        epd.drawString(" +1 day", setEndX, moonY);
+    }
 }
 
 void drawGasPanel(EPaper& epd, const DashboardState& state, const RenderStatus& status) {
@@ -618,6 +693,7 @@ void drawTidePanel(EPaper& epd, const DashboardState& state, const RenderStatus&
 } // namespace
 
 void draw(EPaper& epd, const DashboardState& state, const RenderStatus& status) {
+    epd.setTextSize(1);
     epd.fillScreen(TFT_WHITE);
 
     drawHeader(epd, state, status);

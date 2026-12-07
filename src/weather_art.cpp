@@ -28,41 +28,77 @@ void drawThickLine(TFT_eSprite& gfx, int x0, int y0, int x1, int y1, int thickne
     }
 }
 
-void drawSun(TFT_eSprite& gfx, int cx, int cy, int r, bool withRedTips) {
-    // Crisp 8 rays
-    int innerR = r + 5;
-    int outerR = r + 14;
-    for (int i = 0; i < 8; ++i) {
-        float ang = i * (PI / 4.0f);
-        int x0 = cx + (int)roundf(cosf(ang) * innerR);
-        int y0 = cy + (int)roundf(sinf(ang) * innerR);
-        int x1 = cx + (int)roundf(cosf(ang) * outerR);
-        int y1 = cy + (int)roundf(sinf(ang) * outerR);
-        uint16_t rayColor = (withRedTips && (i % 2 == 0)) ? TFT_RED : TFT_YELLOW;
-        drawThickLine(gfx, x0, y0, x1, y1, 3, TFT_BLACK);
-        drawThickLine(gfx, x0, y0, x1, y1, 2, rayColor);
+void drawSun(TFT_eSprite& gfx, int cx, int cy, int r, bool withRedRing) {
+    // Cartoony 12-flare symmetric wavy sun corona with bold ink outline
+    constexpr int kNumRays = 12;
+    constexpr int kSteps   = 240;
+
+    const float rValley  = r * 1.24f;
+    const float rPeak    = r * 1.88f;
+    const float waveSpan = rPeak - rValley;
+    const int outlineR   = (r >= 34) ? 3 : 2;
+
+    int16_t xs[kSteps];
+    int16_t ys[kSteps];
+
+    // 1. Sample wavy-flare polar perimeter and stamp uniform black cartoon outline
+    for (int i = 0; i < kSteps; ++i) {
+        float th = (2.0f * PI * i) / kSteps;
+        float wave = 0.5f + 0.5f * cosf(kNumRays * th);
+        float rad = rValley + waveSpan * powf(wave, 1.35f);
+        xs[i] = (int16_t)(cx + (int)roundf(rad * cosf(th)));
+        ys[i] = (int16_t)(cy + (int)roundf(rad * sinf(th)));
+        gfx.fillCircle(xs[i], ys[i], outlineR, TFT_BLACK);
     }
+
+    // 2. Solid bright yellow wavy corona
+    for (int i = 0; i < kSteps; ++i) {
+        int next = (i + 1) % kSteps;
+        gfx.fillTriangle(cx, cy, xs[i], ys[i], xs[next], ys[next], TFT_YELLOW);
+    }
+
+    // 3. Crisp central sun disc + inner red accent ring (on CLEAR_DAY)
     gfx.fillCircle(cx, cy, r + 2, TFT_BLACK);
     gfx.fillCircle(cx, cy, r, TFT_YELLOW);
-    if (withRedTips) {
-        gfx.drawCircle(cx, cy, r - 3, TFT_RED);
+    if (withRedRing && r >= 12) {
+        gfx.drawCircle(cx, cy, r - 4, TFT_RED);
+        gfx.drawCircle(cx, cy, r - 5, TFT_RED);
+        if (r >= 34) {
+            gfx.drawCircle(cx, cy, r - 6, TFT_RED);
+        }
     }
 }
 
-void drawMoon(TFT_eSprite& gfx, int cx, int cy, int r) {
-    // Deep blue night medallion with crisp yellow crescent + stars
-    gfx.fillCircle(cx, cy, r + 6, TFT_BLUE);
-    gfx.drawCircle(cx, cy, r + 6, TFT_BLACK);
-    gfx.fillCircle(cx - 2, cy, r - 2, TFT_YELLOW);
-    gfx.fillCircle(cx + r / 3, cy - r / 5, r - 3, TFT_BLUE);
+void drawMoonMedallion(TFT_eSprite& gfx, int cx, int cy, int medR, float moonPhaseFrac) {
+    // Deep blue circular night sky medallion with crisp black border
+    gfx.fillCircle(cx, cy, medR + 2, TFT_BLACK);
+    gfx.fillCircle(cx, cy, medR, TFT_BLUE);
 
-    // Crisp 4-point stars in white/yellow
+    // Phase-accurate moon disc positioned strictly inside the sky medallion
+    const int moonR = max(8, (medR * 60) / 100);
+    const int mx    = cx - max(2, medR / 10);
+    const int my    = cy + max(1, medR / 14);
+    drawMoonPhaseDisc(gfx, mx, my, moonR, moonPhaseFrac, TFT_BLACK, TFT_BLACK);
+
+    // Crisp 4-point stars placed strictly inside the blue medallion
     auto drawStar = [&](int sx, int sy, int arm, uint16_t col) {
         gfx.drawLine(sx - arm, sy, sx + arm, sy, col);
         gfx.drawLine(sx, sy - arm, sx, sy + arm, col);
     };
-    drawStar(cx + r / 2 + 2, cy - r / 2, 4, TFT_YELLOW);
-    drawStar(cx + r / 2 - 4, cy + r / 3, 3, TFT_WHITE);
+    const int bigArm   = (medR >= 45) ? 5 : 3;
+    const int smallArm = (medR >= 45) ? 3 : 2;
+    drawStar(cx + (medR * 52) / 100, cy - (medR * 50) / 100, bigArm, TFT_YELLOW);
+    drawStar(cx + (medR * 65) / 100, cy - (medR * 12) / 100, smallArm, TFT_WHITE);
+    drawStar(cx - (medR * 56) / 100, cy - (medR * 50) / 100, smallArm, TFT_WHITE);
+}
+
+void drawMoonOverlayBadge(TFT_eSprite& gfx, int x, int y, int size, float moonPhaseFrac) {
+    const int r  = max(10, (size * 11) / 100);
+    const int cx = x + size - r - 6;
+    const int cy = y + r + 6;
+    // Crisp white knockout halo so badge reads cleanly over sun rays, clouds, or rain
+    gfx.fillCircle(cx, cy, r + 4, TFT_WHITE);
+    drawMoonPhaseDisc(gfx, cx, cy, r, moonPhaseFrac, TFT_BLUE, TFT_BLACK);
 }
 
 void drawCloud(TFT_eSprite& gfx, int x, int y, int w, int h, bool blueFill) {
@@ -184,7 +220,50 @@ WeatherIconKind classifyCondition(const char* conditionType, bool isDaytime) {
     return WeatherIconKind::UNKNOWN;
 }
 
-void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind kind) {
+void drawMoonPhaseDisc(TFT_eSprite& gfx, int cx, int cy, int r, float moonPhaseFrac,
+                       uint16_t darkColor, uint16_t rimColor) {
+    if (r < 2) return;
+
+    // Normalize phase fraction into [0, 1)
+    float p = fmodf(moonPhaseFrac, 1.0f);
+    if (p < 0.0f) p += 1.0f;
+
+    // Base unlit sphere
+    gfx.fillCircle(cx, cy, r, darkColor);
+
+    // Northern Hemisphere exact scanline illumination clipped strictly inside radius `r`
+    // Waxing (0..0.5): lit on RIGHT [cos(2*pi*p)*xe, +xe]
+    // Waning (0.5..1): lit on LEFT  [-xe, -cos(2*pi*p)*xe]
+    const float cosP = cosf(2.0f * PI * p);
+    const float r2   = (float)(r * r);
+    for (int dy = -r; dy <= r; ++dy) {
+        float inside = r2 - (float)(dy * dy);
+        if (inside < 0.0f) continue;
+        float xe = sqrtf(inside);
+        float x0, x1;
+        if (p < 0.5f) {
+            x0 = cosP * xe;
+            x1 = xe;
+        } else {
+            x0 = -xe;
+            x1 = -cosP * xe;
+        }
+        if (x1 - x0 >= 0.5f) {
+            int ix0 = cx + (int)roundf(x0);
+            int ix1 = cx + (int)roundf(x1);
+            if (ix1 >= ix0) {
+                gfx.drawFastHLine(ix0, cy + dy, ix1 - ix0 + 1, TFT_YELLOW);
+            }
+        }
+    }
+
+    // Crisp circular rim
+    gfx.drawCircle(cx, cy, r, rimColor);
+    gfx.drawCircle(cx, cy, r + 1, rimColor);
+}
+
+void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind kind,
+                     float moonPhaseFrac, bool showMoonOverlay) {
     const int cx = x + size / 2;
     const int cy = y + size / 2;
 
@@ -194,7 +273,7 @@ void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind k
             break;
         }
         case WeatherIconKind::CLEAR_NIGHT: {
-            drawMoon(gfx, cx, cy, size * 26 / 100);
+            drawMoonMedallion(gfx, cx, cy, size * 40 / 100, moonPhaseFrac);
             break;
         }
         case WeatherIconKind::PARTLY_CLOUDY_DAY: {
@@ -203,8 +282,8 @@ void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind k
             break;
         }
         case WeatherIconKind::PARTLY_CLOUDY_NIGHT: {
-            drawMoon(gfx, x + size * 34 / 100, y + size * 32 / 100, size * 17 / 100);
-            drawCloud(gfx, x + size * 18 / 100, y + size * 32 / 100, size * 74 / 100, size * 52 / 100, false);
+            drawMoonMedallion(gfx, x + size * 34 / 100, y + size * 32 / 100, size * 26 / 100, moonPhaseFrac);
+            drawCloud(gfx, x + size * 18 / 100, y + size * 34 / 100, size * 74 / 100, size * 52 / 100, false);
             break;
         }
         case WeatherIconKind::CLOUDY: {
@@ -276,11 +355,22 @@ void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind k
         default: {
             gfx.drawCircle(cx, cy, size * 30 / 100, TFT_BLACK);
             gfx.drawCircle(cx, cy, size * 28 / 100, TFT_BLUE);
+            gfx.setFreeFont(nullptr);
+            gfx.setTextFont(1);
+            gfx.setTextDatum(MC_DATUM);
             gfx.setTextColor(TFT_BLACK, TFT_WHITE);
             gfx.setTextSize(3);
-            gfx.drawString("?", cx - 8, cy - 12);
+            gfx.drawString("?", cx, cy);
+            gfx.setTextSize(1);
             break;
         }
+    }
+
+    // Overlay the moon in its current phase on top of non-moon weather icons
+    if (showMoonOverlay &&
+        kind != WeatherIconKind::CLEAR_NIGHT &&
+        kind != WeatherIconKind::PARTLY_CLOUDY_NIGHT) {
+        drawMoonOverlayBadge(gfx, x, y, size, moonPhaseFrac);
     }
 }
 

@@ -84,11 +84,29 @@ struct TideData {
     TidePoint points[MAX_TIDE_POINTS];
 };
 
+struct AstroData {
+    bool valid;
+    bool hasSunrise;
+    bool hasSunset;
+    bool hasMoonrise;
+    bool hasMoonset;
+    bool moonriseNextDay;
+    bool moonsetNextDay;
+    uint32_t sunriseEpoch;
+    uint32_t sunsetEpoch;
+    uint32_t moonriseEpoch;
+    uint32_t moonsetEpoch;
+    float moonPhaseFrac;   // 0.0=New, 0.25=First Q, 0.5=Full, 0.75=Last Q
+    float moonIllumFrac;   // 0.0..1.0 illuminated fraction
+    char moonPhaseName[20];
+};
+
 struct DashboardState {
     uint32_t magic;
     uint32_t bootCount;
     uint32_t lastRefreshEpoch;
     WeatherData weather;
+    AstroData astro;
     GasData gas;
     TideData tide;
 };

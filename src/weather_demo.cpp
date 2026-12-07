@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "astro_calc.h"
 #include "config.h"
 #include "dashboard_data.h"
 #include "display_ui.h"
@@ -106,11 +107,13 @@ ButtonState g_btnGrid = { PIN_KEY0_BUTTON, HIGH, HIGH, 0 }; // Green button (GPI
 size_t g_index = 0;
 bool g_gridMode = false;
 
-time_t makeMockEpoch(bool isDaytime) {
+time_t makeMockEpoch(size_t sampleIdx, bool isDaytime) {
+    // Spread the 12 QA screens across a full ~29.5-day lunar cycle starting June 18, 2026
+    // so every weather graphic also demonstrates a distinct real moon phase + rise/set times.
     struct tm t = {};
     t.tm_year  = 2026 - 1900;
     t.tm_mon   = 5;  // June
-    t.tm_mday  = 15;
+    t.tm_mday  = 18 + (int)(sampleIdx * 2) + (int)(sampleIdx / 2);
     t.tm_hour  = isDaytime ? 14 : 21;
     t.tm_min   = isDaytime ? 30 : 45;
     t.tm_sec   = 0;
@@ -138,11 +141,14 @@ void populateMockState(DashboardState& state, RenderStatus& status, size_t sampl
     memset(&status, 0, sizeof(status));
 
     const WeatherSample& s = kSamples[sampleIdx];
-    time_t nowEpoch = makeMockEpoch(s.isDaytime);
+    time_t nowEpoch = makeMockEpoch(sampleIdx, s.isDaytime);
 
     state.magic = DASHBOARD_RTC_MAGIC;
     state.bootCount = 1;
     state.lastRefreshEpoch = (uint32_t)nowEpoch;
+
+    // Live offline NOAA sunrise/sunset + Meeus moon phase/rise/set
+    AstroCalc::compute(nowEpoch, WARRENTON_LAT, WARRENTON_LON, state.astro);
 
     // Weather
     state.weather.valid           = true;
@@ -282,6 +288,7 @@ void renderSingleView(EPaper& epd, size_t sampleIdx) {
 }
 
 void renderGridView(EPaper& epd, size_t selectedIdx) {
+    epd.setTextSize(1);
     epd.fillScreen(TFT_WHITE);
 
     // Header bar
@@ -333,11 +340,17 @@ void renderGridView(EPaper& epd, size_t selectedIdx) {
             epd.drawRect(cx + 4, cy + 4, CELL_W - 8, CELL_H - 8, TFT_RED);
         }
 
-        // Draw icon scaled cleanly to 104x104
+        // Draw icon scaled cleanly to 104x104 with its distinct lunar phase
         constexpr int ICON_SIZE = 104;
         int ix = cx + (CELL_W - ICON_SIZE) / 2;
         int iy = cy + 6;
-        WeatherArt::drawWeatherIcon(epd, ix, iy, ICON_SIZE, kSamples[i].kind);
+        AstroData sampleAstro;
+        float phaseFrac = 0.25f;
+        if (AstroCalc::compute(makeMockEpoch(i, kSamples[i].isDaytime),
+                               WARRENTON_LAT, WARRENTON_LON, sampleAstro)) {
+            phaseFrac = sampleAstro.moonPhaseFrac;
+        }
+        WeatherArt::drawWeatherIcon(epd, ix, iy, ICON_SIZE, kSamples[i].kind, phaseFrac, true);
 
         // Label underneath
         char lbl[32];

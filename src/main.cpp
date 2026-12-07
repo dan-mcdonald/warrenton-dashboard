@@ -8,9 +8,13 @@
 #include "config.h"
 #include "dashboard_data.h"
 #include "display_ui.h"
-#include "gas_client.h"
-#include "tide_client.h"
-#include "weather_client.h"
+#ifdef WEATHER_DEMO_MODE
+  #include "weather_demo.h"
+#else
+  #include "gas_client.h"
+  #include "tide_client.h"
+  #include "weather_client.h"
+#endif
 
 #if __has_include("secrets.h")
   #include "secrets.h"
@@ -26,6 +30,18 @@
 
 RTC_DATA_ATTR DashboardState g_state;
 EPaper epd;
+
+#ifdef WEATHER_DEMO_MODE
+
+void setup() {
+    WeatherDemo::setup(epd);
+}
+
+void loop() {
+    WeatherDemo::loop(epd);
+}
+
+#else
 
 namespace {
 
@@ -336,3 +352,5 @@ void loop() {
     // Unreachable when deep sleep succeeds
     delay(1000);
 }
+
+#endif // WEATHER_DEMO_MODE

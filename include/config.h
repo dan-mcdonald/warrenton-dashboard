@@ -10,7 +10,9 @@ constexpr double WARRENTON_LAT = 46.165;
 constexpr double WARRENTON_LON = -123.924;
 
 // Hardware pins (reTerminal E1002)
-constexpr int PIN_KEY0_BUTTON = 3; // Green user button, active-LOW (RTC wakeup capable)
+constexpr int PIN_KEY0_BUTTON = 3; // Green user button (right), active-LOW (RTC wakeup capable)
+constexpr int PIN_KEY1_BUTTON = 4; // White user button (middle / Next), active-LOW
+constexpr int PIN_KEY2_BUTTON = 5; // White user button (left / Prev), active-LOW
 constexpr int PIN_USER_LED    = 6; // Green user LED, active-LOW
 constexpr int PIN_BAT_ADC     = 1; // Battery voltage ADC
 constexpr int PIN_BAT_EN      = 21; // Battery divider MOSFET enable (active-HIGH)

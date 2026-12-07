@@ -30,12 +30,27 @@ Copy `include/secrets.example.h` to `include/secrets.h` and fill in your Wi-Fi a
 
 ## Build & Flash (PlatformIO)
 ```powershell
-# Build firmware
+# Build production dashboard firmware (default)
 C:\Users\danie\.platformio\penv\Scripts\pio.exe run
 
-# Flash to COM6
+# Flash production firmware to COM6
 C:\Users\danie\.platformio\penv\Scripts\pio.exe run -t upload --upload-port COM6
 
 # Open serial monitor
 C:\Users\danie\.platformio\penv\Scripts\pio.exe device monitor -p COM6 -b 115200
 ```
+
+## Weather Graphics QA Demo Variant (`weather_demo`)
+An offline build variant (`-DWEATHER_DEMO_MODE=1`) for QAing all 12 custom 6-color weather graphics in-place on the dashboard layout without Wi-Fi, API keys, or deep sleep.
+
+```powershell
+# Build & flash the weather demo firmware
+C:\Users\danie\.platformio\penv\Scripts\pio.exe run -e weather_demo -t upload --upload-port COM6
+```
+
+**Controls (top buttons on reTerminal E1002):**
+- **`KEY2` (Left white button, GPIO 5)**: Previous weather graphic
+- **`KEY1` (Middle white button, GPIO 4)**: Next weather graphic
+- **`KEY0` (Right green button, GPIO 3)**: Toggle between **Full Dashboard Preview** (176×176 icon in context) and **All-12 Contact Sheet Grid** (with 6-color palette swatches)
+- **Green User LED**: Lit while Spectra 6 is refreshing (~35 s), off when ready for the next press
+- **Serial Monitor (115200 baud)**: Also accepts `n` (next), `p` (prev), `g` (grid toggle), `1`-`9`, `0` (Snow), `w` (Windy), `u` (Unknown)

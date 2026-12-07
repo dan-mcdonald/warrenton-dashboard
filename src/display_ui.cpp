@@ -617,7 +617,7 @@ void drawTidePanel(EPaper& epd, const DashboardState& state, const RenderStatus&
 
 } // namespace
 
-void render(EPaper& epd, const DashboardState& state, const RenderStatus& status) {
+void draw(EPaper& epd, const DashboardState& state, const RenderStatus& status) {
     epd.fillScreen(TFT_WHITE);
 
     drawHeader(epd, state, status);
@@ -628,6 +628,10 @@ void render(EPaper& epd, const DashboardState& state, const RenderStatus& status
     drawWeatherPanel(epd, state, status);
     drawGasPanel(epd, state, status);
     drawTidePanel(epd, state, status);
+}
+
+void render(EPaper& epd, const DashboardState& state, const RenderStatus& status) {
+    draw(epd, state, status);
 
     Serial.println("[ui] Calling epd.update() (Spectra 6 ~35s)...");
     Serial.flush();

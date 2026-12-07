@@ -17,6 +17,10 @@ struct RenderStatus {
 
 namespace DisplayUI {
 
+// Draws the complete 800x480 Spectra 6 Warrenton dashboard into `epd`'s framebuffer
+// without triggering `epd.update()`.
+void draw(EPaper& epd, const DashboardState& state, const RenderStatus& status);
+
 // Renders the complete 800x480 Spectra 6 Warrenton dashboard onto `epd` and triggers `epd.update()`.
 void render(EPaper& epd, const DashboardState& state, const RenderStatus& status);
 

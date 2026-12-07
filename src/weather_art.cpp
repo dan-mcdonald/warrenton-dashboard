@@ -28,15 +28,15 @@ void drawThickLine(TFT_eSprite& gfx, int x0, int y0, int x1, int y1, int thickne
     }
 }
 
-void drawSun(TFT_eSprite& gfx, int cx, int cy, int r, bool withRedRing) {
-    // Cartoony 12-flare symmetric wavy sun corona with bold ink outline
+void drawSun(TFT_eSprite& gfx, int cx, int cy, int r) {
+    // Cartoony 12-flare compact yellow wavy sun with crisp outer ink outline
     constexpr int kNumRays = 12;
     constexpr int kSteps   = 240;
 
-    const float rValley  = r * 1.24f;
-    const float rPeak    = r * 1.88f;
+    const int outlineR   = 2;
+    const float rValley  = r * 1.08f;
+    const float rPeak    = r * 1.32f;
     const float waveSpan = rPeak - rValley;
-    const int outlineR   = (r >= 34) ? 3 : 2;
 
     int16_t xs[kSteps];
     int16_t ys[kSteps];
@@ -51,22 +51,12 @@ void drawSun(TFT_eSprite& gfx, int cx, int cy, int r, bool withRedRing) {
         gfx.fillCircle(xs[i], ys[i], outlineR, TFT_BLACK);
     }
 
-    // 2. Solid bright yellow wavy corona
+    // 2. Unified solid bright yellow sun + corona (no inner circle outline)
     for (int i = 0; i < kSteps; ++i) {
         int next = (i + 1) % kSteps;
         gfx.fillTriangle(cx, cy, xs[i], ys[i], xs[next], ys[next], TFT_YELLOW);
     }
-
-    // 3. Crisp central sun disc + inner red accent ring (on CLEAR_DAY)
-    gfx.fillCircle(cx, cy, r + 2, TFT_BLACK);
     gfx.fillCircle(cx, cy, r, TFT_YELLOW);
-    if (withRedRing && r >= 12) {
-        gfx.drawCircle(cx, cy, r - 4, TFT_RED);
-        gfx.drawCircle(cx, cy, r - 5, TFT_RED);
-        if (r >= 34) {
-            gfx.drawCircle(cx, cy, r - 6, TFT_RED);
-        }
-    }
 }
 
 void drawMoonMedallion(TFT_eSprite& gfx, int cx, int cy, int medR, float moonPhaseFrac) {
@@ -160,20 +150,47 @@ void drawSnowflakes(TFT_eSprite& gfx, int x, int y, int w, int h) {
 }
 
 void drawLightning(TFT_eSprite& gfx, int cx, int topY, int h) {
-    int x1 = cx + 6, y1 = topY;
-    int x2 = cx - 8, y2 = topY + h / 2;
-    int x3 = cx + 2, y3 = topY + h / 2;
-    int x4 = cx - 10, y4 = topY + h;
+    // Classic 7-vertex zigzag lightning bolt scaled proportionally to height `h`
+    const int ax = cx;
+    const int ay = topY;
+    const int bx = cx + (int)roundf(0.28f * h);
+    const int by = topY;
+    const int cxIn = cx + (int)roundf(0.04f * h);
+    const int cyIn = topY + (int)roundf(0.38f * h);
+    const int dx = cx + (int)roundf(0.34f * h);
+    const int dy = cyIn;
+    const int gx = cx - (int)roundf(0.24f * h);
+    const int gy = topY + h;
+    const int fx = cx - (int)roundf(0.04f * h);
+    const int fy = topY + (int)roundf(0.54f * h);
+    const int ex = cx - (int)roundf(0.34f * h);
+    const int ey = fy;
 
-    // Black outline
-    gfx.fillTriangle(x1 + 2, y1 - 1, x2 - 3, y2 + 2, x3 + 4, y3 + 2, TFT_BLACK);
-    gfx.fillTriangle(x3 + 4, y3 - 2, x2 - 2, y2 - 2, x4 - 2, y4 + 2, TFT_BLACK);
+    const int pts[7][2] = {
+        { ax, ay }, { bx, by }, { cxIn, cyIn }, { dx, dy },
+        { gx, gy }, { fx, fy }, { ex, ey }
+    };
 
-    // Bright yellow core + red edge accent
-    gfx.fillTriangle(x1, y1, x2, y2, x3, y3, TFT_YELLOW);
-    gfx.fillTriangle(x3, y3 - 2, x2 + 3, y2 - 2, x4, y4, TFT_YELLOW);
-    gfx.drawLine(x1, y1, x3, y3, TFT_RED);
-    gfx.drawLine(x3, y3, x4, y4, TFT_RED);
+    // Bold uniform black cartoon outline along all 7 perimeter edges
+    const int outlineR = (h >= 55) ? 3 : 2;
+    for (int i = 0; i < 7; ++i) {
+        int x0 = pts[i][0], y0 = pts[i][1];
+        int x1 = pts[(i + 1) % 7][0], y1 = pts[(i + 1) % 7][1];
+        int steps = max(abs(x1 - x0), abs(y1 - y0));
+        if (steps < 1) steps = 1;
+        for (int s = 0; s <= steps; ++s) {
+            int px = x0 + ((x1 - x0) * s) / steps;
+            int py = y0 + ((y1 - y0) * s) / steps;
+            gfx.fillCircle(px, py, outlineR, TFT_BLACK);
+        }
+    }
+
+    // Solid bright yellow zigzag core (5-triangle exact decomposition)
+    gfx.fillTriangle(ax, ay, bx, by, cxIn, cyIn, TFT_YELLOW);
+    gfx.fillTriangle(ax, ay, cxIn, cyIn, ex, ey, TFT_YELLOW);
+    gfx.fillTriangle(cxIn, cyIn, fx, fy, ex, ey, TFT_YELLOW);
+    gfx.fillTriangle(cxIn, cyIn, dx, dy, gx, gy, TFT_YELLOW);
+    gfx.fillTriangle(cxIn, cyIn, gx, gy, fx, fy, TFT_YELLOW);
 }
 
 } // namespace
@@ -269,7 +286,7 @@ void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind k
 
     switch (kind) {
         case WeatherIconKind::CLEAR_DAY: {
-            drawSun(gfx, cx, cy, size * 24 / 100, true);
+            drawSun(gfx, cx, cy, size * 28 / 100);
             break;
         }
         case WeatherIconKind::CLEAR_NIGHT: {
@@ -277,7 +294,7 @@ void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind k
             break;
         }
         case WeatherIconKind::PARTLY_CLOUDY_DAY: {
-            drawSun(gfx, x + size * 34 / 100, y + size * 34 / 100, size * 17 / 100, false);
+            drawSun(gfx, x + size * 34 / 100, y + size * 34 / 100, size * 20 / 100);
             drawCloud(gfx, x + size * 18 / 100, y + size * 30 / 100, size * 74 / 100, size * 52 / 100, false);
             break;
         }
@@ -304,8 +321,12 @@ void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind k
         }
         case WeatherIconKind::THUNDERSTORM: {
             drawCloud(gfx, x + size * 10 / 100, y + size * 8 / 100, size * 80 / 100, size * 46 / 100, true);
-            drawRainDrops(gfx, x + size * 12 / 100, y + size * 58 / 100, size * 76 / 100, size * 26 / 100, 3, false);
-            drawLightning(gfx, cx, y + size * 52 / 100, size * 42 / 100);
+            // Flanking rain streaks positioned cleanly outside the central zigzag bolt
+            int rainY = y + size * 58 / 100;
+            int rainLen = size * 15 / 100;
+            drawThickLine(gfx, x + size * 22 / 100, rainY, x + size * 22 / 100 - 5, rainY + rainLen, 2, TFT_BLUE);
+            drawThickLine(gfx, x + size * 80 / 100, rainY, x + size * 80 / 100 - 5, rainY + rainLen, 2, TFT_BLUE);
+            drawLightning(gfx, cx, y + size * 46 / 100, size * 48 / 100);
             break;
         }
         case WeatherIconKind::FOG: {

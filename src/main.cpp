@@ -118,6 +118,13 @@ time_t computeNextActiveWake(time_t nowEpoch) {
     return nextHour;
 }
 
+int rssiToBars(int rssi) {
+    if (rssi >= -60) return 4;
+    if (rssi >= -70) return 3;
+    if (rssi >= -80) return 2;
+    return 1;
+}
+
 bool connectWifi(uint32_t timeoutMs = 15000) {
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(false);
@@ -265,6 +272,7 @@ void setup() {
     Serial.printf("[sys] Battery: %d%%\n", batPct);
 
     bool wifiOk = connectWifi();
+    int wifiBars = wifiOk ? rssiToBars(WiFi.RSSI()) : 0;
     if (wifiOk) {
         syncNtpTime();
     }
@@ -311,6 +319,7 @@ void setup() {
     status.nowEpoch         = nowEpoch;
     status.nextRefreshEpoch = nextWakeEpoch;
     status.wifiConnected    = wifiOk;
+    status.wifiBars         = wifiBars;
     status.weatherFresh     = weatherFresh;
     status.tideFresh        = tideFresh;
     status.gasFresh         = gasFresh;

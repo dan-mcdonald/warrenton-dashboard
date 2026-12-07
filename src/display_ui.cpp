@@ -13,7 +13,7 @@ namespace {
 constexpr int SCREEN_W = 800;
 constexpr int SCREEN_H = 480;
 constexpr int HEADER_H = 44;
-constexpr int DIVIDER_X = 392;
+constexpr int DIVIDER_X = 456;
 constexpr int TIDE_TOP_Y = 268;
 constexpr int FOOTER_Y = 444;
 
@@ -52,22 +52,33 @@ void formatHeaderDateTime(time_t epoch, char* buf, size_t len) {
              h, t.tm_min, (t.tm_hour < 12) ? "AM" : "PM");
 }
 
-void drawWifiIcon(EPaper& epd, int cx, int cy, bool connected) {
-    uint16_t col = connected ? TFT_GREEN : TFT_RED;
-    epd.fillCircle(cx, cy + 7, 2, col);
-    for (int r = 5; r <= 11; r += 3) {
-        // Upper arc (~-135 to -45 deg)
-        for (int deg = -135; deg <= -45; deg += 5) {
-            float rad = deg * (PI / 180.0f);
-            int px = cx + (int)roundf(cosf(rad) * r);
-            int py = (cy + 7) + (int)roundf(sinf(rad) * r);
-            epd.drawPixel(px, py, col);
-            epd.drawPixel(px, py + 1, col);
-        }
-    }
+void drawWifiIcon(EPaper& epd, int x, int y, bool connected, int bars) {
+    // High-contrast white badge on the blue header bar
+    const int pillW = 42;
+    const int pillH = 28;
+    epd.fillRoundRect(x, y, pillW, pillH, 5, TFT_WHITE);
+    epd.drawRoundRect(x, y, pillW, pillH, 5, TFT_BLACK);
+
     if (!connected) {
-        epd.drawLine(cx - 9, cy - 4, cx + 9, cy + 9, TFT_RED);
-        epd.drawLine(cx - 9, cy - 3, cx + 9, cy + 10, TFT_RED);
+        // Bold red X when offline
+        epd.drawLine(x + 13, y + 7, x + 29, y + 21, TFT_RED);
+        epd.drawLine(x + 14, y + 7, x + 30, y + 21, TFT_RED);
+        epd.drawLine(x + 29, y + 7, x + 13, y + 21, TFT_RED);
+        epd.drawLine(x + 30, y + 7, x + 14, y + 21, TFT_RED);
+        return;
+    }
+
+    // 4 crisp vertical signal bars (heights 5, 9, 13, 17)
+    const int baseY = y + pillH - 5;
+    for (int i = 0; i < 4; ++i) {
+        int bx = x + 7 + i * 8;
+        int bh = 5 + i * 4;
+        int by = baseY - bh;
+        if (i < bars) {
+            epd.fillRect(bx, by, 5, bh, TFT_BLACK);
+        } else {
+            epd.drawRect(bx, by, 5, bh, TFT_BLACK);
+        }
     }
 }
 
@@ -123,25 +134,25 @@ void drawHeader(EPaper& epd, const DashboardState& state, const RenderStatus& st
     epd.setTextFont(2);
     epd.setTextDatum(TR_DATUM);
     epd.setTextColor(TFT_WHITE, TFT_BLUE);
-    epd.drawString(pillBuf, 742, 14);
+    epd.drawString(pillBuf, 736, 14);
 
     // Stale indicator badge if offline or partial failure
     if (!status.wifiConnected || (!status.weatherFresh && state.weather.valid) ||
         (!status.tideFresh && state.tide.valid)) {
-        epd.fillRoundRect(525, 11, 66, 22, 4, TFT_YELLOW);
+        epd.fillRoundRect(515, 11, 66, 22, 4, TFT_YELLOW);
         epd.setTextDatum(MC_DATUM);
         epd.setTextColor(TFT_BLACK, TFT_YELLOW);
-        epd.drawString("CACHED", 558, 22);
+        epd.drawString("CACHED", 548, 22);
     }
 
-    drawWifiIcon(epd, 768, 16, status.wifiConnected);
+    drawWifiIcon(epd, 746, 8, status.wifiConnected, status.wifiBars);
 }
 
 void drawWeatherPanel(EPaper& epd, const DashboardState& state, const RenderStatus& status) {
     epd.setFreeFont(&FreeSansBold9pt7b);
     epd.setTextDatum(TL_DATUM);
     epd.setTextColor(TFT_BLUE, TFT_WHITE);
-    epd.drawString("WEATHER", 16, 56);
+    epd.drawString("WEATHER", 16, 54);
 
     const WeatherData& w = state.weather;
     if (!w.valid) {
@@ -159,61 +170,65 @@ void drawWeatherPanel(EPaper& epd, const DashboardState& state, const RenderStat
         epd.setFreeFont(nullptr);
         epd.setTextFont(2);
         epd.setTextColor(TFT_RED, TFT_WHITE);
-        epd.drawString("(cached)", 118, 56);
+        epd.drawString("(cached)", 118, 54);
     }
 
-    // Custom 6-color weather illustration
-    WeatherArt::drawWeatherIcon(epd, 14, 84, 112, w.icon);
+    // Large 6-color weather illustration extending down to the tide divider
+    WeatherArt::drawWeatherIcon(epd, 16, 80, 176, w.icon);
+
+    // Right column for all weather metrics
+    const int colX = 206;
+    const int maxColW = DIVIDER_X - colX - 12;
 
     // Big temperature
     char tempBuf[16];
     snprintf(tempBuf, sizeof(tempBuf), "%.0f", w.tempF);
-    drawDegreeText(epd, 140, 82, tempBuf, &FreeSansBold24pt7b, TFT_BLACK, true);
+    drawDegreeText(epd, colX, 74, tempBuf, &FreeSansBold24pt7b, TFT_BLACK, true);
 
     // Feels like
     char feelsBuf[24];
     snprintf(feelsBuf, sizeof(feelsBuf), "Feels %.0f", w.feelsLikeF);
-    drawDegreeText(epd, 142, 134, feelsBuf, &FreeSans9pt7b, TFT_BLACK, true);
+    drawDegreeText(epd, colX, 124, feelsBuf, &FreeSans9pt7b, TFT_BLACK, true);
 
     // Condition description (auto-fit width to stay clear of vertical divider)
     char descBuf[36];
     strlcpy(descBuf, w.conditionDesc, sizeof(descBuf));
     epd.setFreeFont(&FreeSansBold9pt7b);
-    if (epd.textWidth(descBuf) > (DIVIDER_X - 152)) {
+    if (epd.textWidth(descBuf) > maxColW) {
         epd.setFreeFont(&FreeSans9pt7b);
     }
     epd.setTextDatum(TL_DATUM);
     epd.setTextColor(TFT_BLUE, TFT_WHITE);
-    epd.drawString(descBuf, 142, 160);
+    epd.drawString(descBuf, colX, 150);
 
     // High / Low
     char hiBuf[16], loBuf[16];
     snprintf(hiBuf, sizeof(hiBuf), "Hi %.0f", w.highF);
     snprintf(loBuf, sizeof(loBuf), "Lo %.0f", w.lowF);
-    drawDegreeText(epd, 142, 186, hiBuf, &FreeSans9pt7b, TFT_RED, false);
+    drawDegreeText(epd, colX, 176, hiBuf, &FreeSans9pt7b, TFT_RED, false);
     int hiW = epd.textWidth(hiBuf) + 12;
     epd.setTextColor(TFT_BLACK, TFT_WHITE);
-    epd.drawString("/", 142 + hiW, 186);
-    drawDegreeText(epd, 142 + hiW + 14, 186, loBuf, &FreeSans9pt7b, TFT_BLUE, false);
+    epd.drawString("/", colX + hiW, 176);
+    drawDegreeText(epd, colX + hiW + 14, 176, loBuf, &FreeSans9pt7b, TFT_BLUE, false);
 
-    // Bottom detail bar
-    epd.drawLine(14, 214, DIVIDER_X - 14, 214, TFT_BLACK);
+    // Subtle right-column separator before wind/humidity/precip
+    epd.drawLine(colX, 201, DIVIDER_X - 14, 201, TFT_BLACK);
 
     char windBuf[40];
     if (w.gustMph > w.windMph + 3.0f) {
-        snprintf(windBuf, sizeof(windBuf), "Wind: %.0f mph %s (G %.0f)", w.windMph, w.windDir, w.gustMph);
+        snprintf(windBuf, sizeof(windBuf), "Wind: %.0f mph %s (G%.0f)", w.windMph, w.windDir, w.gustMph);
     } else {
         snprintf(windBuf, sizeof(windBuf), "Wind: %.0f mph %s", w.windMph, w.windDir);
     }
     epd.setFreeFont(&FreeSans9pt7b);
     epd.setTextDatum(TL_DATUM);
     epd.setTextColor(TFT_BLACK, TFT_WHITE);
-    epd.drawString(windBuf, 16, 222);
+    epd.drawString(windBuf, colX, 210);
 
     char rhBuf[40];
-    snprintf(rhBuf, sizeof(rhBuf), "RH: %d%%    Precip: %d%%", (int)w.humidityPct, (int)w.precipChancePct);
+    snprintf(rhBuf, sizeof(rhBuf), "RH: %d%%   Precip: %d%%", (int)w.humidityPct, (int)w.precipChancePct);
     epd.setTextColor(TFT_BLUE, TFT_WHITE);
-    epd.drawString(rhBuf, 16, 244);
+    epd.drawString(rhBuf, colX, 234);
 }
 
 void drawGasPanel(EPaper& epd, const DashboardState& state, const RenderStatus& status) {
@@ -291,10 +306,10 @@ void drawGasPanel(EPaper& epd, const DashboardState& state, const RenderStatus& 
         char subBuf[64] = "";
         size_t pos = 0;
         if (st.hasMidgrade) {
-            pos += snprintf(subBuf + pos, sizeof(subBuf) - pos, "Mid $%.2f   ", st.midgradePrice);
+            pos += snprintf(subBuf + pos, sizeof(subBuf) - pos, "Mid $%.2f  ", st.midgradePrice);
         }
         if (st.hasPremium) {
-            pos += snprintf(subBuf + pos, sizeof(subBuf) - pos, "Prem $%.2f   ", st.premiumPrice);
+            pos += snprintf(subBuf + pos, sizeof(subBuf) - pos, "Prem $%.2f  ", st.premiumPrice);
         }
         if (st.hasDiesel) {
             pos += snprintf(subBuf + pos, sizeof(subBuf) - pos, "Dsl $%.2f", st.dieselPrice);

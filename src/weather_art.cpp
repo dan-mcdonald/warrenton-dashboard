@@ -65,8 +65,8 @@ void drawMoon(TFT_eSprite& gfx, int cx, int cy, int r) {
     drawStar(cx + r / 2 - 4, cy + r / 3, 3, TFT_WHITE);
 }
 
-void drawCloud(TFT_eSprite& gfx, int x, int y, int w, int h, bool darkStorm) {
-    // Geometric 3-lobe cloud with flat base, bold black outline, and blue belly accent
+void drawCloud(TFT_eSprite& gfx, int x, int y, int w, int h, bool blueFill) {
+    // Geometric 3-lobe cloud with flat base and bold black outline (no internal stripes)
     int r1 = h * 36 / 100;
     int r2 = h * 46 / 100;
     int r3 = h * 32 / 100;
@@ -80,8 +80,7 @@ void drawCloud(TFT_eSprite& gfx, int x, int y, int w, int h, bool darkStorm) {
     int c3x = x + w * 76 / 100;
     int c3y = y + h - baseH / 2 - r3 * 25 / 100;
 
-    uint16_t fillCol = darkStorm ? TFT_BLUE : TFT_WHITE;
-    uint16_t accentCol = darkStorm ? TFT_WHITE : TFT_BLUE;
+    uint16_t fillCol = blueFill ? TFT_BLUE : TFT_WHITE;
 
     // Outer black silhouette (offset +2px)
     gfx.fillCircle(c1x, c1y, r1 + 2, TFT_BLACK);
@@ -89,14 +88,11 @@ void drawCloud(TFT_eSprite& gfx, int x, int y, int w, int h, bool darkStorm) {
     gfx.fillCircle(c3x, c3y, r3 + 2, TFT_BLACK);
     gfx.fillRoundRect(x + 2, baseY - 2, w - 4, baseH + 2, baseH / 2, TFT_BLACK);
 
-    // Interior fill
+    // Clean solid interior fill
     gfx.fillCircle(c1x, c1y, r1, fillCol);
     gfx.fillCircle(c2x, c2y, r2, fillCol);
     gfx.fillCircle(c3x, c3y, r3, fillCol);
     gfx.fillRoundRect(x + 4, baseY, w - 8, baseH - 2, (baseH - 2) / 2, fillCol);
-
-    // Crisp lower accent stripe for visual depth without dithering
-    gfx.fillRoundRect(x + 12, baseY + baseH - 10, w - 24, 5, 2, accentCol);
 }
 
 void drawRainDrops(TFT_eSprite& gfx, int x, int y, int w, int h, int count, bool heavy) {
@@ -212,8 +208,8 @@ void drawWeatherIcon(TFT_eSprite& gfx, int x, int y, int size, WeatherIconKind k
             break;
         }
         case WeatherIconKind::CLOUDY: {
-            // Back cloud + front cloud
-            drawCloud(gfx, x + size * 24 / 100, y + size * 16 / 100, size * 64 / 100, size * 42 / 100, false);
+            // Secondary blue-tinted back cloud + crisp white foreground cloud
+            drawCloud(gfx, x + size * 24 / 100, y + size * 16 / 100, size * 64 / 100, size * 42 / 100, true);
             drawCloud(gfx, x + size * 8 / 100,  y + size * 34 / 100, size * 78 / 100, size * 50 / 100, false);
             break;
         }

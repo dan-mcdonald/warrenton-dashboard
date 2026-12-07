@@ -8,6 +8,7 @@ struct RenderStatus {
     time_t nowEpoch;
     time_t nextRefreshEpoch;
     bool wifiConnected;
+    int wifiBars;   // 0..4 signal strength bars
     bool weatherFresh;
     bool tideFresh;
     bool gasFresh;
